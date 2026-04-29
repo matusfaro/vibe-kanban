@@ -105,7 +105,13 @@ impl acp::Client for AcpClient {
             .ok_or(ExecutorApprovalError::ServiceUnavailable)
             .map_err(|_| acp::Error::invalid_request())?;
 
-        let approval_id = match approval_service.create_tool_approval(tool_name).await {
+        // Best-effort: serialise the ACP tool-call fields as tool input so
+        // hosts can render a richer approval prompt.
+        let tool_input = serde_json::to_value(&args.tool_call.fields).ok();
+        let approval_id = match approval_service
+            .create_tool_approval(tool_name, tool_input.as_ref())
+            .await
+        {
             Ok(id) => id,
             Err(err) => return self.handle_approval_error(err, &tool_call_id),
         };

@@ -1502,11 +1502,16 @@ async fn process_event_stream(
                 let auto_approve = ctx.auto_approve;
                 let cancel = ctx.cancel.clone();
                 let done_tx = ctx.pending_approvals.push().await;
+                // Best-effort: surface the tool's `properties.tool` and
+                // `metadata` blobs so the host has enough context to
+                // decide.
+                let tool_input = data.pointer("/properties/tool").cloned();
                 tokio::spawn(async move {
                     let created = match create_permission_approval(
                         auto_approve,
                         approvals.clone(),
                         &permission,
+                        tool_input.as_ref(),
                     )
                     .await
                     {
@@ -1711,6 +1716,7 @@ async fn create_permission_approval(
     auto_approve: bool,
     approvals: Option<Arc<dyn ExecutorApprovalService>>,
     tool_name: &str,
+    tool_input: Option<&Value>,
 ) -> Result<Option<ApprovalCreated>, ExecutorApprovalError> {
     if auto_approve {
         return Ok(None);
@@ -1720,7 +1726,7 @@ async fn create_permission_approval(
         return Ok(None);
     };
 
-    match approvals.create_tool_approval(tool_name).await {
+    match approvals.create_tool_approval(tool_name, tool_input).await {
         Ok(approval_id) => Ok(Some(ApprovalCreated { approval_id })),
         Err(
             ExecutorApprovalError::ServiceUnavailable | ExecutorApprovalError::SessionNotRegistered,

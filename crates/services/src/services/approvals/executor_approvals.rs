@@ -129,7 +129,13 @@ impl ExecutorApprovalBridge {
 
 #[async_trait]
 impl ExecutorApprovalService for ExecutorApprovalBridge {
-    async fn create_tool_approval(&self, tool_name: &str) -> Result<String, ExecutorApprovalError> {
+    async fn create_tool_approval(
+        &self,
+        tool_name: &str,
+        _tool_input: Option<&serde_json::Value>,
+    ) -> Result<String, ExecutorApprovalError> {
+        // The vibe-kanban server-side bridge currently doesn't surface
+        // tool input in its UI; ignored for now.
         self.create_internal(tool_name, false, None).await
     }
 
