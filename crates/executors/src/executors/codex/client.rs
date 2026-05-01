@@ -308,8 +308,16 @@ impl AppServerClient {
         match request {
             ServerRequest::FileChangeRequestApproval { request_id, params } => {
                 let call_id = params.item_id.clone();
+                // Best-effort: serialise the whole params payload as the
+                // tool input so hosts can show the patch / changeset.
+                let tool_input = serde_json::to_value(&params).ok();
                 let status = self
-                    .request_tool_approval("edit", "codex.apply_patch", &call_id)
+                    .request_tool_approval(
+                        "edit",
+                        "codex.apply_patch",
+                        &call_id,
+                        tool_input.as_ref(),
+                    )
                     .await
                     .inspect_err(|err| {
                         if !matches!(
@@ -343,8 +351,16 @@ impl AppServerClient {
             }
             ServerRequest::CommandExecutionRequestApproval { request_id, params } => {
                 let call_id = params.item_id.clone();
+                // Best-effort: surface the actual command (and any
+                // accompanying reason) as the tool input.
+                let tool_input = serde_json::to_value(&params).ok();
                 let status = self
-                    .request_tool_approval("bash", "codex.exec_command", &call_id)
+                    .request_tool_approval(
+                        "bash",
+                        "codex.exec_command",
+                        &call_id,
+                        tool_input.as_ref(),
+                    )
                     .await
                     .inspect_err(|err| {
                         if !matches!(
@@ -458,6 +474,7 @@ impl AppServerClient {
         tool_name: &str,
         display_tool_name: &str,
         tool_call_id: &str,
+        tool_input: Option<&serde_json::Value>,
     ) -> Result<ApprovalStatus, ExecutorError> {
         if self.auto_approve {
             return Ok(ApprovalStatus::Approved);
@@ -468,7 +485,7 @@ impl AppServerClient {
             .ok_or(ExecutorApprovalError::ServiceUnavailable)?;
 
         let approval_id = approval_service
-            .create_tool_approval(tool_name)
+            .create_tool_approval(tool_name, tool_input)
             .or_else(|err| async {
                 self.handle_approval_error(display_tool_name, tool_call_id)
                     .await;
@@ -569,8 +586,12 @@ impl AppServerClient {
             .as_ref()
             .ok_or(ExecutorApprovalError::ServiceUnavailable)?;
 
+        // Best-effort: render the pending plan's item_id as tool input
+        // so the host can correlate this approval to the originating
+        // call.
+        let plan_input = serde_json::json!({ "item_id": plan.item_id });
         let approval_id = approval_service
-            .create_tool_approval("plan")
+            .create_tool_approval("plan", Some(&plan_input))
             .or_else(|err| async {
                 self.handle_approval_error("codex.plan", &plan.item_id)
                     .await;

@@ -29,7 +29,17 @@ impl ExecutorApprovalError {
 #[async_trait]
 pub trait ExecutorApprovalService: Send + Sync {
     /// Creates a tool approval request. Returns the approval_id immediately.
-    async fn create_tool_approval(&self, tool_name: &str) -> Result<String, ExecutorApprovalError>;
+    ///
+    /// `tool_input` is the payload the agent intends to pass to the tool
+    /// (the `Bash` command, the `Edit` patch, an MCP call's argument object,
+    /// …). It is opaque to the trait; backends may render a richer
+    /// "is this OK?" prompt with it, or ignore it. Callers that don't have
+    /// the input on hand pass `None`.
+    async fn create_tool_approval(
+        &self,
+        tool_name: &str,
+        tool_input: Option<&serde_json::Value>,
+    ) -> Result<String, ExecutorApprovalError>;
 
     /// Creates a question approval request. Returns the approval_id immediately.
     async fn create_question_approval(
@@ -61,6 +71,7 @@ impl ExecutorApprovalService for NoopExecutorApprovalService {
     async fn create_tool_approval(
         &self,
         _tool_name: &str,
+        _tool_input: Option<&serde_json::Value>,
     ) -> Result<String, ExecutorApprovalError> {
         Ok("noop".to_string())
     }
